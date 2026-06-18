@@ -1,9 +1,0 @@
-[core]
-	repositoryformatversion = 0
-	filemode = true
-	bare = false
-	logallrefupdates = true
-	worktree = /sessions/serene-relaxed-cerf/mnt/Workspace/Projects/FreeRTOS_Sensor_Monitor
-[remote "origin"]
-	url = https://github.com/hasanalpdoyduk/FreeRTOS_Sensor_Monitor.git
-	fetch = +refs/heads/*:refs/remotes/origin/*

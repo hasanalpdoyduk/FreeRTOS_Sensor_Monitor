@@ -14,3 +14,7 @@ Release/
 
 # Editor/OS junk
 .DS_Store
+
+# stray leftover git directories from a sandbox cleanup mishap
+.git_broken/
+.git_old_*/
