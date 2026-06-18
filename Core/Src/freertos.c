@@ -27,6 +27,7 @@
 /* USER CODE BEGIN Includes */
 #include "usart.h"  /* for HAL_UART_Transmit() and the huart2 handle */
 #include <stdio.h>  /* for snprintf() */
+#include "queue.h"  /* for QueueHandle_t, xQueueCreate(), xQueueSend(), xQueueReceive() */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -56,6 +57,15 @@ static TaskHandle_t xSensorSampleTaskHandle = NULL;
  * @brief Handle for the periodic status-report task.
  */
 static TaskHandle_t xStatusReportTaskHandle = NULL;
+
+/**
+ * @brief Queue used by vTaskSensorSample() to hand off a sample to vTaskStatusReport().
+ *
+ * Holds a single float per slot (placeholder for the BME280 reading; Stage 2
+ * uses a fake incrementing value to validate the queue mechanism itself
+ * before the real sensor driver is wired in).
+ */
+static QueueHandle_t xSensorDataQueue = NULL;
 
 /* USER CODE END Variables */
 
@@ -90,7 +100,9 @@ void MX_FREERTOS_Init(void) {
   /* USER CODE END RTOS_TIMERS */
 
   /* USER CODE BEGIN RTOS_QUEUES */
-  /* add queues, ... */
+  /* 5 slots * sizeof(float): enough buffering for a brief StatusReport stall
+     without blocking SensorSample indefinitely. */
+  xSensorDataQueue = xQueueCreate(5, sizeof(float));
   /* USER CODE END RTOS_QUEUES */
 
   /* Create the thread(s) */
@@ -134,10 +146,17 @@ void MX_FREERTOS_Init(void) {
 static void vTaskSensorSample(void *argument)
 {
   (void)argument;  /* parameter unused; explicit cast silences -Wunused-parameter */
+  float fSampleValue = 0.0f;  /* placeholder for the real BME280 reading */
 
   for (;;)
   {
     HAL_GPIO_TogglePin(LD4_GPIO_Port, LD4_Pin);
+
+    fSampleValue += 0.1f;  /* fake increasing value, just to prove data flow */
+    xQueueSend(xSensorDataQueue, &fSampleValue, 0);
+    /* timeout = 0: if the queue is full, drop this sample rather than
+       blocking SensorSample's own period */
+
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }
@@ -147,9 +166,9 @@ static void vTaskSensorSample(void *argument)
  *
  * Runs at a lower priority than vTaskSensorSample(): if both tasks are
  * ready at the same tick, the scheduler always picks SensorSample first.
- * Deliberately independent of vTaskSensorSample() (no shared data) so that
- * Stage 1 stays scoped to task/priority/scheduling concepts — inter-task
- * data sharing is introduced later, once queues are covered.
+ * Reads the latest sample from xSensorDataQueue (non-blocking) and reports
+ * it alongside the system uptime. If no new sample is waiting, the last
+ * known value is reported again rather than blocking this task.
  *
  * @param  argument Unused (required by the FreeRTOS task function signature).
  * @retval None
@@ -159,11 +178,20 @@ static void vTaskStatusReport(void *argument)
   (void)argument;
   char message[64];
   int length;
+  float fReceivedValue = 0.0f;
 
   for (;;)
   {
-    length = snprintf(message, sizeof(message), "[STATUS] uptime=%lu ms\r\n",
-                       (unsigned long)(xTaskGetTickCount() * portTICK_PERIOD_MS));
+    if (xQueueReceive(xSensorDataQueue, &fReceivedValue, 0) == pdTRUE)
+    {
+      /* fReceivedValue updated in place above */
+    }
+    /* timeout = 0: if no new sample is waiting, keep reporting the last
+       known value rather than blocking this task */
+
+    length = snprintf(message, sizeof(message), "[STATUS] uptime=%lu ms sample=%.1f\r\n",
+                       (unsigned long)(xTaskGetTickCount() * portTICK_PERIOD_MS),
+                       fReceivedValue);
 
     if (length > 0)
     {
