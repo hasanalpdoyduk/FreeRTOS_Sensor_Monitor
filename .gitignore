@@ -1,0 +1,16 @@
+# AI assistant context — not part of the public/portfolio repo
+CLAUDE.md
+
+# STM32CubeIDE build output
+Debug/
+Release/
+
+# STM32CubeIDE workspace/metadata (kept outside the vault, but ignore if present)
+.metadata/
+.settings/
+
+# CubeIDE launch config (machine-specific paths)
+*.launch
+
+# Editor/OS junk
+.DS_Store
